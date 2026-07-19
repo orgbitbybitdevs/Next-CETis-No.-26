@@ -2,6 +2,16 @@ import type { APIRoute } from 'astro';
 import { verifyFirebaseIdToken } from '@/lib/server/firebaseAuth';
 import { getRole } from '@/lib/server/firestoreRest';
 
+function isResponseLike(error: unknown): error is Response {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      'text' in error &&
+      typeof (error as Response).text === 'function'
+  );
+}
+
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
     const env = (locals as any).runtime?.env ?? import.meta.env;
@@ -19,7 +29,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       isSuperuser: role === 'superuser'
     });
   } catch (error) {
-    if (error instanceof Response) return error;
-    return new Response('Unable to check role.', { status: 500 });
+    if (error instanceof Response || isResponseLike(error)) return error as Response;
+    console.error('Unable to check role:', error);
+    return new Response(
+      error instanceof Error ? `Unable to check role: ${error.message}` : 'Unable to check role.',
+      { status: 500 }
+    );
   }
 };

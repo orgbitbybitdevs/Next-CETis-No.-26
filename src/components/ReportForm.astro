@@ -12,6 +12,7 @@ const submitLabel = isComplaint ? 'Presentar queja' : 'Enviar sugerencia';
 ---
 
 <form id="report-form" data-report-type={type} class="apple-surface grid gap-5 p-4 sm:gap-6 sm:p-6 lg:p-7" novalidate>
+  <input id="isAnonymous" name="isAnonymous" type="hidden" value="on" />
   <input id="contactEmail" name="contactEmail" type="hidden" />
 
   <section class="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5">
@@ -79,30 +80,20 @@ const submitLabel = isComplaint ? 'Presentar queja' : 'Enviar sugerencia';
 
     <div class="grid gap-4">
       <label class="flex items-start gap-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4">
-        <input id="anonymous" name="isAnonymous" type="checkbox" class="mt-1 rounded border-zinc-300 text-rosewood focus:ring-rosewood" checked />
+        <input id="anonymous" name="privacyMode" value="anonymous" type="radio" class="mt-1 border-zinc-300 text-rosewood focus:ring-rosewood" checked />
         <span>
           <span class="block text-sm font-semibold text-ink">Enviar de forma anónima</span>
-          <span class="field-help">No se guardará tu UID ni tu nombre cuando esta opción esté activa.</span>
+          <span class="field-help">No se guardará tu UID, nombre ni correo.</span>
         </span>
       </label>
 
-      <div id="anonymous-contact" class="grid gap-3">
-        <label class="flex items-start gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4">
-          <input id="wants-contact-email" type="checkbox" class="mt-1 rounded border-zinc-300 text-rosewood focus:ring-rosewood" />
-          <span>
-            <span class="block text-sm font-semibold text-ink">Deseo dejar un correo de contacto</span>
-            <span class="field-help">Opcional. Se usará solo para dar seguimiento si el personal autorizado lo requiere.</span>
-          </span>
-        </label>
-        <div id="anonymous-contact-email-wrap" class="grid gap-2" hidden>
-          <label class="field-label flex items-center gap-2" for="anonymousContactEmail">
-            <AtSign class="h-4 w-4 text-rosewood" />
-            Correo de contacto
-          </label>
-          <input id="anonymousContactEmail" class="input" type="email" maxlength="120" placeholder="correo@ejemplo.com" />
-          <p class="field-error hidden" data-field-error="contactEmail"></p>
-        </div>
-      </div>
+      <label class="flex items-start gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4">
+        <input id="identified-contact" name="privacyMode" value="contact" type="radio" class="mt-1 border-zinc-300 text-rosewood focus:ring-rosewood" />
+        <span>
+          <span class="block text-sm font-semibold text-ink">Enviar con nombre y correo</span>
+          <span class="field-help">Estos datos se usarán solo para seguimiento por personal autorizado.</span>
+        </span>
+      </label>
 
       <div id="contact-fields" class="grid gap-4 sm:grid-cols-2" hidden>
         <div class="grid gap-2">
@@ -118,7 +109,7 @@ const submitLabel = isComplaint ? 'Presentar queja' : 'Enviar sugerencia';
             Correo
           </label>
           <input id="identityContactEmail" class="input" type="email" maxlength="120" placeholder="correo@ejemplo.com" />
-          <p class="field-error hidden" data-field-error="identityContactEmail"></p>
+          <p class="field-error hidden" data-field-error="contactEmail"></p>
         </div>
       </div>
     </div>
@@ -131,7 +122,7 @@ const submitLabel = isComplaint ? 'Presentar queja' : 'Enviar sugerencia';
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rosewood/10 text-sm font-semibold text-rosewood">03</span>
           <div>
             <h2 class="font-semibold text-ink">{sectionThreeTitle}</h2>
-            <p class="mt-1 text-sm leading-6 text-zinc-500">La imagen permanecerá oculta hasta revisión.</p>
+            <p class="mt-1 text-sm leading-6 text-zinc-500">Solo puedes agregar imagen si envías la queja con tus datos.</p>
           </div>
           <FileImage class="ml-auto hidden h-5 w-5 text-zinc-400 sm:block" />
         </div>
@@ -145,6 +136,7 @@ const submitLabel = isComplaint ? 'Presentar queja' : 'Enviar sugerencia';
           <span class="text-sm font-semibold text-ink">Arrastra una imagen aquí o selecciona un archivo</span>
           <span class="mt-1 text-xs leading-5 text-zinc-500">JPG, PNG o WebP · máximo 2 MB</span>
         </label>
+        <p id="image-privacy-note" class="mt-3 text-sm leading-6 text-zinc-500">Desactiva la opción anónima para adjuntar evidencia.</p>
         <div id="image-preview" class="mt-4 hidden overflow-hidden rounded-2xl border border-zinc-200/80 bg-zinc-50 p-3">
           <img id="image-preview-img" alt="Vista previa de evidencia" class="max-h-56 w-full rounded-xl object-contain" />
           <p id="image-preview-name" class="mt-2 truncate text-sm font-semibold text-zinc-700"></p>

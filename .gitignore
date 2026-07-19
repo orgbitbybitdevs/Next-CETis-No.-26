@@ -13,6 +13,7 @@ dist
 .dev.vars
 .dev.vars.*
 firebaseconfig.js
+firestorerules.js
 serviceAccount*.json
 *service-account*.json
 firebase-adminsdk*.json

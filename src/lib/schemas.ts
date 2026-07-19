@@ -4,6 +4,7 @@ export const reportTypes = ['complaint', 'suggestion'] as const;
 export const reportStatuses = ['new', 'in_review', 'resolved', 'rejected'] as const;
 export const imageReviewStatuses = ['none', 'hidden_until_review', 'approved', 'rejected'] as const;
 export const roleTypes = ['moderator', 'superuser'] as const;
+export const aiModerationVerdicts = ['approved', 'rejected', 'needs_review'] as const;
 
 export const categorySchema = z.enum([
   'academico',
@@ -35,12 +36,31 @@ export const publicReportSchema = z.object({
     .optional()
 });
 
-export const reportCreateSchema = publicReportSchema.superRefine((value, ctx) => {
+export const aiModerationSchema = z.object({
+  verdict: z.enum(aiModerationVerdicts),
+  reason: z.string().trim().max(600),
+  inappropriate: z.boolean(),
+  duplicateGroup: z.string().trim().max(80),
+  duplicateOf: z.string().trim().max(120).optional().or(z.literal('')),
+  confidence: z.number().min(0).max(1)
+});
+
+export const reportCreateSchema = publicReportSchema.extend({
+  aiModeration: aiModerationSchema.optional()
+}).superRefine((value, ctx) => {
   if (value.type === 'suggestion' && value.image) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['image'],
       message: 'Las sugerencias no pueden incluir imágenes.'
+    });
+  }
+
+  if (value.isAnonymous && value.image) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['image'],
+      message: 'Para adjuntar una imagen, envía la queja con tus datos.'
     });
   }
 
@@ -81,3 +101,4 @@ export type ReportCreateInput = z.infer<typeof reportCreateSchema>;
 export type ReportUpdateInput = z.infer<typeof reportUpdateSchema>;
 export type RoleWriteInput = z.infer<typeof roleWriteSchema>;
 export type GeminiSummary = z.infer<typeof geminiSummarySchema>;
+export type AiModeration = z.infer<typeof aiModerationSchema>;

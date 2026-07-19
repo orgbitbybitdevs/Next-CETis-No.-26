@@ -22,6 +22,18 @@ function renderReport(data: any) {
   const identity = data.isAnonymous
     ? 'Anonimo'
     : `${data.contactName || 'Sin nombre'} ${data.contactEmail ? `<${data.contactEmail}>` : ''}`;
+  const aiModeration = data.aiModeration;
+  const aiModerationHtml = aiModeration
+    ? `<div class="rounded-md border border-zinc-200/80 bg-zinc-50/70 p-4 text-sm">
+        <p class="font-semibold text-ink">Validación Gemini</p>
+        <dl class="mt-3 grid gap-2 sm:grid-cols-3">
+          <div><dt class="font-semibold">Veredicto</dt><dd>${aiModeration.verdict}</dd></div>
+          <div><dt class="font-semibold">Grupo</dt><dd>${aiModeration.duplicateGroup || 'sin grupo'}</dd></div>
+          <div><dt class="font-semibold">Confianza</dt><dd>${Math.round(Number(aiModeration.confidence ?? 0) * 100)}%</dd></div>
+        </dl>
+        <p class="mt-3 leading-6 text-zinc-700">${aiModeration.reason}</p>
+      </div>`
+    : '';
   content.innerHTML = `
     <section class="apple-panel grid gap-4 p-6 sm:p-8">
       <div>
@@ -33,6 +45,7 @@ function renderReport(data: any) {
         <div><dt class="font-semibold">Estado</dt><dd>${data.status}</dd></div>
         <div><dt class="font-semibold">Identidad</dt><dd>${identity}</dd></div>
       </dl>
+      ${aiModerationHtml}
       <p class="whitespace-pre-wrap leading-7 text-zinc-700">${data.description}</p>
       ${
         data.image?.secureUrl

@@ -124,3 +124,12 @@ export async function assertModerator(projectId: string, idToken: string, uid: s
 
   return role;
 }
+
+export async function assertSuperuser(projectId: string, idToken: string, uid: string) {
+  const role = await getRole(projectId, idToken, uid);
+  if (role !== 'superuser') {
+    throw new Response('Superuser role required.', { status: 403 });
+  }
+
+  return role;
+}

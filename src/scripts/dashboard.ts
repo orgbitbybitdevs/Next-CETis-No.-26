@@ -15,7 +15,9 @@ function label(value: string) {
     new: 'Nuevo',
     in_review: 'En revisión',
     resolved: 'Resuelto',
-    rejected: 'Rechazado'
+    rejected: 'Rechazado',
+    approved: 'Aprobado',
+    needs_review: 'Revisión'
   };
   return map[value] ?? value;
 }
@@ -24,10 +26,15 @@ function renderRow(id: string, data: any) {
   const tr = document.createElement('tr');
   tr.className = 'border-b border-zinc-100 transition hover:bg-zinc-50/70';
   const createdAt = data.createdAt?.toDate?.().toLocaleString('es-MX') ?? 'Pendiente';
+  const aiModeration = data.aiModeration;
+  const aiLabel = aiModeration
+    ? `${label(aiModeration.verdict)} · ${aiModeration.duplicateGroup || 'sin grupo'}`
+    : 'Sin validar';
   tr.innerHTML = `
     <td class="px-4 py-3 font-semibold text-ink"><a class="hover:text-lagoon" href="/dashboard/${id}">${data.title}</a></td>
     <td class="px-4 py-3">${label(data.type)}</td>
     <td class="px-4 py-3">${label(data.status)}</td>
+    <td class="px-4 py-3 text-xs text-zinc-600">${aiLabel}</td>
     <td class="px-4 py-3">${data.category}</td>
     <td class="px-4 py-3">${createdAt}</td>
   `;

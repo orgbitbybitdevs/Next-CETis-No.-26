@@ -18,8 +18,16 @@ import { reportCreateSchema, reportUpdateSchema, type ReportCreateInput, type Re
 
 export async function createReport(input: ReportCreateInput, uid: string) {
   const parsed = reportCreateSchema.parse(input);
+  const aiModeration = parsed.aiModeration ?? {
+    verdict: 'needs_review',
+    reason: 'Moderación automática no disponible al momento del envío.',
+    inappropriate: false,
+    duplicateGroup: 'sin-clasificar',
+    duplicateOf: '',
+    confidence: 0
+  };
   const anonymousPayload = parsed.isAnonymous
-    ? { contactName: '', contactEmail: parsed.contactEmail ?? '', submitterUid: null }
+    ? { contactName: parsed.contactName ?? '', contactEmail: parsed.contactEmail ?? '', submitterUid: null }
     : {
         contactName: parsed.contactName ?? '',
         contactEmail: parsed.contactEmail ?? '',
@@ -34,10 +42,11 @@ export async function createReport(input: ReportCreateInput, uid: string) {
     group: parsed.group ?? '',
     isAnonymous: parsed.isAnonymous,
     ...anonymousPayload,
+    aiModeration,
     image: parsed.image ?? null,
     imageReviewStatus: parsed.image ? 'hidden_until_review' : 'none',
-    status: 'new',
-    moderatorNotes: '',
+    status: aiModeration.verdict === 'rejected' ? 'rejected' : 'new',
+    moderatorNotes: aiModeration.verdict === 'rejected' ? aiModeration.reason : '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });

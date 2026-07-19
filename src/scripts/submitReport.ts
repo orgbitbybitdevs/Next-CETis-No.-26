@@ -2,17 +2,16 @@ import { doc, runTransaction, Timestamp } from 'firebase/firestore';
 import { ensureAnonymousUser, getFirebaseDb, initAppCheck } from '@/lib/firebase';
 import { createReport } from '@/lib/reports';
 import { prepareReportImage, uploadUnsignedComplaintImage } from '@/lib/cloudinary';
-import { reportCreateSchema } from '@/lib/schemas';
+import { aiModerationSchema, reportCreateSchema } from '@/lib/schemas';
 
 const form = document.querySelector<HTMLFormElement>('#report-form');
 const errorBox = document.querySelector<HTMLElement>('#form-error');
 const successBox = document.querySelector<HTMLElement>('#form-success');
 const anonymous = document.querySelector<HTMLInputElement>('#anonymous');
-const anonymousContact = document.querySelector<HTMLElement>('#anonymous-contact');
-const wantsContactEmail = document.querySelector<HTMLInputElement>('#wants-contact-email');
-const anonymousContactEmailWrap = document.querySelector<HTMLElement>('#anonymous-contact-email-wrap');
-const anonymousContactEmail = document.querySelector<HTMLInputElement>('#anonymousContactEmail');
+const identifiedContact = document.querySelector<HTMLInputElement>('#identified-contact');
+const isAnonymousInput = document.querySelector<HTMLInputElement>('#isAnonymous');
 const contactFields = document.querySelector<HTMLElement>('#contact-fields');
+const contactName = document.querySelector<HTMLInputElement>('#contactName');
 const identityContactEmail = document.querySelector<HTMLInputElement>('#identityContactEmail');
 const contactEmail = document.querySelector<HTMLInputElement>('#contactEmail');
 const imageInput = document.querySelector<HTMLInputElement>('#image');
@@ -20,6 +19,7 @@ const imageDropzone = document.querySelector<HTMLElement>('#image-dropzone');
 const imagePreview = document.querySelector<HTMLElement>('#image-preview');
 const imagePreviewImg = document.querySelector<HTMLImageElement>('#image-preview-img');
 const imagePreviewName = document.querySelector<HTMLElement>('#image-preview-name');
+const imagePrivacyNote = document.querySelector<HTMLElement>('#image-privacy-note');
 
 function setFieldError(field: string, message = '') {
   const box = document.querySelector<HTMLElement>(`[data-field-error="${field}"]`);
@@ -30,11 +30,8 @@ function setFieldError(field: string, message = '') {
 
 function syncContactEmail() {
   if (!contactEmail) return;
-  contactEmail.value = anonymous?.checked
-    ? wantsContactEmail?.checked
-      ? (anonymousContactEmail?.value ?? '')
-      : ''
-    : (identityContactEmail?.value ?? '');
+  const shouldIncludeContact = Boolean(identifiedContact?.checked);
+  contactEmail.value = shouldIncludeContact ? (identityContactEmail?.value ?? '') : '';
 }
 
 function show(box: HTMLElement | null, message: string) {
@@ -51,30 +48,61 @@ function todayId() {
   return new Date().toISOString().slice(0, 10);
 }
 
-anonymous?.addEventListener('change', () => {
+function clearImageInput() {
+  if (imageInput) imageInput.value = '';
+  imagePreview?.classList.add('hidden');
+  if (imagePreviewImg) imagePreviewImg.removeAttribute('src');
+  if (imagePreviewName) imagePreviewName.textContent = '';
+}
+
+function syncImageAvailability() {
+  if (!imageInput || !imageDropzone) return;
+  const imageDisabled = Boolean(anonymous?.checked);
+  imageInput.disabled = imageDisabled;
+  imageDropzone.classList.toggle('cursor-pointer', !imageDisabled);
+  imageDropzone.classList.toggle('cursor-not-allowed', imageDisabled);
+  imageDropzone.classList.toggle('opacity-60', imageDisabled);
+  imageDropzone.classList.toggle('hover:border-rosewood/50', !imageDisabled);
+  imageDropzone.classList.toggle('hover:bg-rosewood/5', !imageDisabled);
+  if (imagePrivacyNote) {
+    imagePrivacyNote.hidden = !imageDisabled;
+  }
+  if (imageDisabled) {
+    clearImageInput();
+  }
+}
+
+function clearContactFields() {
+  if (contactName) contactName.value = '';
+  if (identityContactEmail) identityContactEmail.value = '';
+}
+
+function syncPrivacyMode() {
+  const isAnonymous = Boolean(anonymous?.checked);
+  if (isAnonymousInput) {
+    isAnonymousInput.value = isAnonymous ? 'on' : '';
+  }
   if (contactFields) {
-    contactFields.hidden = anonymous.checked;
+    contactFields.hidden = isAnonymous;
   }
-  if (anonymousContact) {
-    anonymousContact.hidden = !anonymous.checked;
-  }
-  syncContactEmail();
-});
-
-wantsContactEmail?.addEventListener('change', () => {
-  if (anonymousContactEmailWrap) {
-    anonymousContactEmailWrap.hidden = !wantsContactEmail.checked;
-  }
-  if (!wantsContactEmail.checked && anonymousContactEmail) {
-    anonymousContactEmail.value = '';
+  if (isAnonymous) {
+    clearContactFields();
   }
   syncContactEmail();
-});
+  syncImageAvailability();
+}
 
-anonymousContactEmail?.addEventListener('input', syncContactEmail);
+anonymous?.addEventListener('change', syncPrivacyMode);
+identifiedContact?.addEventListener('change', syncPrivacyMode);
+
 identityContactEmail?.addEventListener('input', syncContactEmail);
 
 imageInput?.addEventListener('change', () => {
+  if (anonymous?.checked) {
+    clearImageInput();
+    setFieldError('image', 'Para adjuntar una imagen, envía la queja con tus datos.');
+    return;
+  }
   const file = imageInput.files?.[0];
   setFieldError('image');
   if (!file || !imagePreview || !imagePreviewImg || !imagePreviewName) {
@@ -93,6 +121,7 @@ imageInput?.addEventListener('change', () => {
 
 imageDropzone?.addEventListener('dragover', (event) => {
   event.preventDefault();
+  if (anonymous?.checked) return;
   imageDropzone.classList.add('border-rosewood', 'bg-rosewood/5');
 });
 
@@ -103,6 +132,10 @@ imageDropzone?.addEventListener('dragleave', () => {
 imageDropzone?.addEventListener('drop', (event) => {
   event.preventDefault();
   imageDropzone.classList.remove('border-rosewood', 'bg-rosewood/5');
+  if (anonymous?.checked) {
+    setFieldError('image', 'Para adjuntar una imagen, envía la queja con tus datos.');
+    return;
+  }
   const file = event.dataTransfer?.files[0];
   if (!file || !imageInput) return;
   const files = new DataTransfer();
@@ -120,7 +153,6 @@ function validateForm() {
   setFieldError('title');
   setFieldError('description');
   setFieldError('contactEmail');
-  setFieldError('identityContactEmail');
   setFieldError('image');
 
   if ((title?.value.trim().length ?? 0) < 8) {
@@ -133,18 +165,20 @@ function validateForm() {
     valid = false;
   }
 
-  if (!anonymous?.checked && !identityContactEmail?.value.trim()) {
-    setFieldError('identityContactEmail', 'Agrega un correo si decides identificarte.');
+  const contactEmailRequired = Boolean(identifiedContact?.checked);
+
+  if (contactEmailRequired && !identityContactEmail?.value.trim()) {
+    setFieldError('contactEmail', 'Agrega un correo de contacto.');
     valid = false;
   }
 
-  if (!anonymous?.checked && identityContactEmail?.value && !identityContactEmail.validity.valid) {
-    setFieldError('identityContactEmail', 'Ingresa un correo válido.');
-    valid = false;
-  }
-
-  if (anonymous?.checked && wantsContactEmail?.checked && anonymousContactEmail?.value && !anonymousContactEmail.validity.valid) {
+  if (contactEmailRequired && identityContactEmail?.value && !identityContactEmail.validity.valid) {
     setFieldError('contactEmail', 'Ingresa un correo válido.');
+    valid = false;
+  }
+
+  if (anonymous?.checked && imageInput?.files?.[0]) {
+    setFieldError('image', 'Para adjuntar una imagen, envía la queja con tus datos.');
     valid = false;
   }
 
@@ -174,6 +208,8 @@ form?.addEventListener('submit', async (event) => {
     const user = await ensureAnonymousUser();
     const formData = new FormData(form);
     const type = form.dataset.reportType === 'complaint' ? 'complaint' : 'suggestion';
+    const isAnonymous = formData.get('isAnonymous') === 'on';
+    const shouldIncludeContact = !isAnonymous;
     const imageFile = formData.get('image');
     let image;
 
@@ -193,7 +229,28 @@ form?.addEventListener('submit', async (event) => {
       });
     });
 
-    if (type === 'complaint' && imageFile instanceof File && imageFile.size > 0) {
+    const preflightResponse = await fetch('/api/preflight-report', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${await user.getIdToken()}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        type,
+        title: String(formData.get('title') ?? ''),
+        category: String(formData.get('category') ?? ''),
+        description: String(formData.get('description') ?? ''),
+        group: String(formData.get('group') ?? '')
+      })
+    });
+
+    if (!preflightResponse.ok) {
+      throw new Error('No se pudo completar la revisión automática.');
+    }
+
+    const aiModeration = aiModerationSchema.parse(await preflightResponse.json());
+
+    if (type === 'complaint' && aiModeration.verdict !== 'rejected' && !isAnonymous && imageFile instanceof File && imageFile.size > 0) {
       const prepared = await prepareReportImage(imageFile);
       const uploaded = await uploadUnsignedComplaintImage({
         file: prepared,
@@ -215,19 +272,20 @@ form?.addEventListener('submit', async (event) => {
       title: String(formData.get('title') ?? ''),
       category: String(formData.get('category') ?? ''),
       description: String(formData.get('description') ?? ''),
-      isAnonymous: formData.get('isAnonymous') === 'on',
-      contactName: String(formData.get('contactName') ?? ''),
-      contactEmail: String(formData.get('contactEmail') ?? ''),
+      isAnonymous,
+      contactName: shouldIncludeContact ? String(formData.get('contactName') ?? '') : '',
+      contactEmail: shouldIncludeContact ? String(formData.get('contactEmail') ?? '') : '',
       group: String(formData.get('group') ?? ''),
+      aiModeration,
       image
     });
 
     await createReport(payload, user.uid);
     form.reset();
     if (contactFields) contactFields.hidden = true;
-    if (anonymousContact) anonymousContact.hidden = false;
-    if (anonymousContactEmailWrap) anonymousContactEmailWrap.hidden = true;
-    imagePreview?.classList.add('hidden');
+    syncPrivacyMode();
+    syncContactEmail();
+    syncImageAvailability();
     show(successBox, 'Tu reporte fue enviado. Gracias por ayudar a mejorar el plantel.');
   } catch (error) {
     show(errorBox, error instanceof Error ? error.message : 'No se pudo enviar el reporte.');
@@ -236,3 +294,6 @@ form?.addEventListener('submit', async (event) => {
     if (submitText) submitText.textContent = submitLabel;
   }
 });
+
+syncPrivacyMode();
+syncImageAvailability();

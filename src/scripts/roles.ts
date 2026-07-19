@@ -1,5 +1,5 @@
 import { collection, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
-import { getFirebaseDb } from '@/lib/firebase';
+import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase';
 import { roleWriteSchema } from '@/lib/schemas';
 import { requireModerator, wireLogout } from './roleClient';
 
@@ -7,9 +7,12 @@ const form = document.querySelector<HTMLFormElement>('#role-form');
 const list = document.querySelector<HTMLElement>('#roles-list');
 const message = document.querySelector<HTMLElement>('#roles-message');
 
-function setMessage(text: string) {
+function setMessage(text: string, type: 'success' | 'error' = 'success') {
   if (!message) return;
   message.textContent = text;
+  message.className = type === 'success'
+    ? 'rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700'
+    : 'rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700';
   message.classList.remove('hidden');
 }
 
@@ -37,27 +40,59 @@ await loadRoles();
 
 form?.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const data = new FormData(form);
-  const parsed = roleWriteSchema.parse({
-    uid: String(data.get('uid') ?? ''),
-    role: String(data.get('role') ?? ''),
-    displayName: String(data.get('displayName') ?? ''),
-    email: String(data.get('email') ?? ''),
-    active: data.get('active') === 'on'
-  });
+  try {
+    const data = new FormData(form);
+    let uid = String(data.get('uid') ?? '').trim();
+    const email = String(data.get('email') ?? '').trim();
+    const password = String(data.get('password') ?? '');
 
-  await setDoc(
-    doc(getFirebaseDb(), 'roles', parsed.uid),
-    {
-      role: parsed.role,
-      displayName: parsed.displayName ?? '',
-      email: parsed.email ?? '',
-      active: parsed.active,
-      updatedAt: serverTimestamp()
-    },
-    { merge: true }
-  );
-  setMessage('Rol guardado.');
-  form.reset();
-  await loadRoles();
+    if (!uid && !password) {
+      throw new Error('Escribe un UID existente o una contraseña para crear la cuenta.');
+    }
+
+    if (!uid && password) {
+      const currentUser = getFirebaseAuth().currentUser;
+      if (!currentUser) throw new Error('Inicia sesión de nuevo.');
+      const response = await fetch('/api/admin-create-user', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${await currentUser.getIdToken()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email, password })
+      });
+
+      if (!response.ok) {
+        throw new Error(await response.text());
+      }
+
+      const created = (await response.json()) as { uid: string };
+      uid = created.uid;
+    }
+
+    const parsed = roleWriteSchema.parse({
+      uid,
+      role: String(data.get('role') ?? ''),
+      displayName: String(data.get('displayName') ?? ''),
+      email,
+      active: data.get('active') === 'on'
+    });
+
+    await setDoc(
+      doc(getFirebaseDb(), 'roles', parsed.uid),
+      {
+        role: parsed.role,
+        displayName: parsed.displayName ?? '',
+        email: parsed.email ?? '',
+        active: parsed.active,
+        updatedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+    setMessage(password ? 'Cuenta creada y rol guardado.' : 'Rol guardado.');
+    form.reset();
+    await loadRoles();
+  } catch (error) {
+    setMessage(error instanceof Error ? error.message : 'No se pudo guardar el admin.', 'error');
+  }
 });

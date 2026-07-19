@@ -1,4 +1,5 @@
 import { signInWithEmailAndPassword } from 'firebase/auth';
+import { FirebaseError } from 'firebase/app';
 import { getFirebaseAuth, initAppCheck } from '@/lib/firebase';
 import { checkRole } from './roleClient';
 
@@ -39,6 +40,27 @@ function validateLogin() {
   return valid;
 }
 
+function loginErrorMessage(error: unknown) {
+  if (!(error instanceof FirebaseError)) {
+    return 'No se pudo iniciar sesion o verificar el rol.';
+  }
+
+  console.error('Firebase Auth login failed:', error.code, error.message);
+
+  const messages: Record<string, string> = {
+    'auth/invalid-credential': 'Firebase rechazó esas credenciales. Revisa que el usuario exista en Authentication del mismo proyecto, que Email/Password esté habilitado y que la contraseña sea la actual.',
+    'auth/user-not-found': 'La cuenta no existe en Firebase Auth. Primero crea el usuario en Authentication.',
+    'auth/wrong-password': 'La contraseña no coincide con esa cuenta.',
+    'auth/invalid-email': 'El correo no tiene un formato válido.',
+    'auth/operation-not-allowed': 'El proveedor Email/Password no está habilitado en Firebase Authentication.',
+    'auth/invalid-api-key': 'La API key de Firebase no es válida o no corresponde a este proyecto.',
+    'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
+    'auth/network-request-failed': 'No se pudo conectar con Firebase Auth.'
+  };
+
+  return messages[error.code] ?? `Firebase Auth: ${error.code}`;
+}
+
 form?.addEventListener('submit', async (event) => {
   event.preventDefault();
   errorBox?.classList.add('hidden');
@@ -65,8 +87,8 @@ form?.addEventListener('submit', async (event) => {
       return;
     }
     window.location.href = '/dashboard';
-  } catch {
-    showError('No se pudo iniciar sesion o verificar el rol.');
+  } catch (error) {
+    showError(loginErrorMessage(error));
   } finally {
     submitButton?.removeAttribute('disabled');
     if (submitText) submitText.textContent = submitLabel;

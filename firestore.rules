@@ -35,6 +35,29 @@ service cloud.firestore {
       ];
     }
 
+    function validAiModeration() {
+      return request.resource.data.aiModeration is map
+        && request.resource.data.aiModeration.keys().hasOnly([
+          'verdict',
+          'reason',
+          'inappropriate',
+          'duplicateGroup',
+          'duplicateOf',
+          'confidence'
+        ])
+        && request.resource.data.aiModeration.verdict in ['approved', 'rejected', 'needs_review']
+        && request.resource.data.aiModeration.reason is string
+        && request.resource.data.aiModeration.reason.size() <= 600
+        && request.resource.data.aiModeration.inappropriate is bool
+        && request.resource.data.aiModeration.duplicateGroup is string
+        && request.resource.data.aiModeration.duplicateGroup.size() <= 80
+        && request.resource.data.aiModeration.duplicateOf is string
+        && request.resource.data.aiModeration.duplicateOf.size() <= 120
+        && request.resource.data.aiModeration.confidence is number
+        && request.resource.data.aiModeration.confidence >= 0
+        && request.resource.data.aiModeration.confidence <= 1;
+    }
+
     function validReportCreate() {
       return signedIn()
         && hasOnly([
@@ -47,6 +70,7 @@ service cloud.firestore {
           'contactName',
           'contactEmail',
           'submitterUid',
+          'aiModeration',
           'image',
           'imageReviewStatus',
           'status',
@@ -68,14 +92,20 @@ service cloud.firestore {
         && request.resource.data.contactName.size() <= 80
         && request.resource.data.contactEmail is string
         && request.resource.data.contactEmail.size() <= 120
-        && request.resource.data.status == 'new'
-        && request.resource.data.moderatorNotes == ''
+        && validAiModeration()
+        && (
+          request.resource.data.aiModeration.verdict == 'rejected'
+            ? request.resource.data.status == 'rejected'
+              && request.resource.data.moderatorNotes is string
+              && request.resource.data.moderatorNotes.size() <= 600
+            : request.resource.data.status == 'new'
+              && request.resource.data.moderatorNotes == ''
+        )
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && (
           request.resource.data.isAnonymous == true
             ? request.resource.data.submitterUid == null
-              && request.resource.data.contactName == ''
               && request.resource.data.contactEmail.size() <= 120
             : request.resource.data.submitterUid == request.auth.uid
               && request.resource.data.contactEmail.size() > 0
@@ -89,6 +119,7 @@ service cloud.firestore {
                   && request.resource.data.imageReviewStatus == 'none'
               ) || (
                 request.resource.data.image is map
+                  && request.resource.data.isAnonymous == false
                   && request.resource.data.imageReviewStatus == 'hidden_until_review'
                   && request.resource.data.image.keys().hasOnly([
                     'publicId',
