@@ -1,4 +1,5 @@
 import { doc, runTransaction, Timestamp } from 'firebase/firestore';
+import { FirebaseError } from 'firebase/app';
 import { ensureAnonymousUser, getFirebaseDb, initAppCheck } from '@/lib/firebase';
 import { createReport } from '@/lib/reports';
 import { prepareReportImage, uploadUnsignedComplaintImage } from '@/lib/cloudinary';
@@ -42,6 +43,23 @@ function show(box: HTMLElement | null, message: string) {
 
 function hide(box: HTMLElement | null) {
   box?.classList.add('hidden');
+}
+
+function submitErrorMessage(error: unknown) {
+  if (!(error instanceof FirebaseError)) {
+    return error instanceof Error ? error.message : 'No se pudo enviar el reporte.';
+  }
+
+  console.error('Firebase report submit failed:', error.code, error.message);
+
+  const messages: Record<string, string> = {
+    'auth/admin-restricted-operation': 'Firebase bloqueó el envío porque Anonymous Auth está deshabilitado o restringido. Activa Authentication > Sign-in method > Anonymous en el proyecto Firebase configurado.',
+    'auth/operation-not-allowed': 'Anonymous Auth no está habilitado en Firebase Authentication para este proyecto.',
+    'auth/invalid-api-key': 'La API key de Firebase no es válida o no corresponde a este proyecto.',
+    'auth/network-request-failed': 'No se pudo conectar con Firebase Auth.'
+  };
+
+  return messages[error.code] ?? `Firebase Auth: ${error.code}`;
 }
 
 function todayId() {
@@ -288,7 +306,7 @@ form?.addEventListener('submit', async (event) => {
     syncImageAvailability();
     show(successBox, 'Tu reporte fue enviado. Gracias por ayudar a mejorar el plantel.');
   } catch (error) {
-    show(errorBox, error instanceof Error ? error.message : 'No se pudo enviar el reporte.');
+    show(errorBox, submitErrorMessage(error));
   } finally {
     submitButton?.removeAttribute('disabled');
     if (submitText) submitText.textContent = submitLabel;

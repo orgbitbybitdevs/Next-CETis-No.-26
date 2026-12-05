@@ -48,7 +48,7 @@ function loginErrorMessage(error: unknown) {
   console.error('Firebase Auth login failed:', error.code, error.message);
 
   const messages: Record<string, string> = {
-    'auth/invalid-credential': 'Firebase rechazó esas credenciales. Revisa que el usuario exista en Authentication del mismo proyecto, que Email/Password esté habilitado y que la contraseña sea la actual.',
+    'auth/invalid-credential': 'Firebase rechazó esas credenciales. La API key está llegando a Firebase; revisa que el usuario exista en Authentication del proyecto configurado, que Email/Password esté habilitado y que la contraseña sea la actual.',
     'auth/user-not-found': 'La cuenta no existe en Firebase Auth. Primero crea el usuario en Authentication.',
     'auth/wrong-password': 'La contraseña no coincide con esa cuenta.',
     'auth/invalid-email': 'El correo no tiene un formato válido.',
